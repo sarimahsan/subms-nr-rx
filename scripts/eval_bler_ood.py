@@ -65,13 +65,14 @@ def run_ood_bmd(
     batch_size: int = 256,
     num_batches: int = 4,
     test_seed: int = 2026,
+    comps: dict | None = None,
 ) -> dict[str, dict[str, float]]:
     """Evaluate BMD rate across all scenarios using identical test seeds and batch counts."""
     from sionna.phy.channel import OFDMChannel
     from sionna.phy.channel.tr38901 import CDL
 
     print(f"\n--- OOD BMD Stress Test ({len(scenarios)} scenarios, {num_batches}x{batch_size} slots/scenario, seed={test_seed}) ---")
-    e2e = build_e2e_system("neural-receiver", cfg=cfg, training=True, device=device)
+    e2e = build_e2e_system("neural-receiver", cfg=cfg, training=True, device=device, comps=comps)
     out: dict[str, dict[str, float]] = {}
 
     for label, rx_m in models.items():
@@ -205,6 +206,15 @@ def main():
     rx64_fp32, rx64_fp16 = load_postact_pair(64, args.c64_ckpt, cfg, pilot_feats, device)
     rx128_fp32, rx128_fp16 = load_postact_pair(128, args.c128_ckpt, cfg, pilot_feats, device)
 
+    for label, rx_m in [("C=64", rx64_fp32), ("C=128", rx128_fp32)]:
+        pilot_diff = (rx_m.pilot_feats.float() - pilot_feats.float()).abs().max().item()
+        if pilot_diff > 1e-5:
+            print(
+                f"WARNING: [{label}] checkpoint pilot_feats differ from deterministic ResourceGrid "
+                f"(max_diff={pilot_diff:.4f}). Re-train with deterministic pilot_seed={cfg.pilot_seed}!",
+                flush=True,
+            )
+
     # 1. FP32 unfolded vs FP16 folded parity
     parity = {}
     with torch.inference_mode():
@@ -231,6 +241,7 @@ def main():
         device=device,
         scenarios=scenarios,
         test_seed=args.seed,
+        comps=comps,
     )
 
     curves = {}
@@ -239,14 +250,14 @@ def main():
         if not args.skip_baselines:
             for base_name in ["baseline-perfect-csi", "baseline-ls-estimation"]:
                 print(f"\nEvaluating {base_name} (LDPC 20it)...", flush=True)
-                m = build_e2e_system(base_name, cfg=cfg, training=False, ldpc_num_iter=20, device=device)
+                m = build_e2e_system(base_name, cfg=cfg, training=False, ldpc_num_iter=20, device=device, comps=comps)
                 curves[base_name] = eval_ber_bler_with_counts(
                     m, ebno_dbs, device, args.batch_size, args.target_block_errors, args.max_mc_iter, test_seed=args.seed
                 )
 
         if os.path.exists(args.stock_ckpt):
             print("\nEvaluating stock neural-receiver (LDPC 20it)...", flush=True)
-            m_stock = build_e2e_system("neural-receiver", cfg=cfg, training=False, ldpc_num_iter=20, device=device)
+            m_stock = build_e2e_system("neural-receiver", cfg=cfg, training=False, ldpc_num_iter=20, device=device, comps=comps)
             m_stock._neural_receiver.load_state_dict(
                 torch.load(args.stock_ckpt, map_location=device, weights_only=True)
             )
@@ -263,7 +274,7 @@ def main():
                 label = f"{label_prefix} (LDPC {iters}it)"
                 print(f"\nEvaluating {label}...", flush=True)
                 m = build_e2e_system(
-                    "neural-receiver", cfg=cfg, training=False, rx_module=rx_m, ldpc_num_iter=iters, device=device
+                    "neural-receiver", cfg=cfg, training=False, rx_module=rx_m, ldpc_num_iter=iters, device=device, comps=comps
                 )
                 curves[label] = eval_ber_bler_with_counts(
                     m, ebno_dbs, device, args.batch_size, args.target_block_errors, args.max_mc_iter, test_seed=args.seed
@@ -272,7 +283,7 @@ def main():
         # Also check FP32 vs FP16 BLER gap at LDPC 20it for C=64
         print("\nEvaluating PostAct C=64  FP32 (LDPC 20it) for FP32-vs-FP16 BLER parity...", flush=True)
         m32 = build_e2e_system(
-            "neural-receiver", cfg=cfg, training=False, rx_module=rx64_fp32, ldpc_num_iter=20, device=device
+            "neural-receiver", cfg=cfg, training=False, rx_module=rx64_fp32, ldpc_num_iter=20, device=device, comps=comps
         )
         curves["PostAct C=64  FP32 (LDPC 20it)"] = eval_ber_bler_with_counts(
             m32, ebno_dbs, device, args.batch_size, args.target_block_errors, args.max_mc_iter, test_seed=args.seed

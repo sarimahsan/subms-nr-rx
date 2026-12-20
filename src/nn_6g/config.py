@@ -30,6 +30,7 @@ class SimConfig:
     num_guard_carriers: Tuple[int, int] = (5, 6)
     pilot_pattern: str = "kronecker"
     pilot_ofdm_symbol_indices: Tuple[int, ...] = (2, 11)
+    pilot_seed: int = 42
     cyclic_prefix_length: int = 0
 
     # Modulation & coding
@@ -56,24 +57,65 @@ class SimConfig:
 
 
 def build_sionna_components(cfg: SimConfig = SimConfig()):
-    """Instantiate Sionna StreamManagement, ResourceGrid, antennas, and codeword sizes (k, n)."""
+    """Instantiate Sionna StreamManagement, ResourceGrid, antennas, and codeword sizes (k, n).
+
+    Fixes Sionna's RNG to ``cfg.pilot_seed`` while constructing ``ResourceGrid`` so that
+    ``KroneckerPilotPattern`` generates identical QPSK pilot symbols across training,
+    ``extract_pilot_feats``, and evaluation (matching ``sionna.phy.config.seed = 42``),
+    without perturbing the caller's RNG state.
+    """
+    import random
+
+    import sionna.phy
     from sionna.phy.channel.tr38901 import Antenna, AntennaArray
     from sionna.phy.mimo import StreamManagement
     from sionna.phy.ofdm import ResourceGrid
 
-    stream_manager = StreamManagement(np.array([[1]]), 1)
-    resource_grid = ResourceGrid(
-        num_ofdm_symbols=cfg.num_ofdm_symbols,
-        fft_size=cfg.fft_size,
-        subcarrier_spacing=cfg.subcarrier_spacing,
-        num_tx=1,
-        num_streams_per_tx=1,
-        cyclic_prefix_length=cfg.cyclic_prefix_length,
-        dc_null=cfg.dc_null,
-        pilot_pattern=cfg.pilot_pattern,
-        pilot_ofdm_symbol_indices=list(cfg.pilot_ofdm_symbol_indices),
-        num_guard_carriers=list(cfg.num_guard_carriers),
+    # Save caller RNG states before temporarily seeding Sionna for deterministic pilots
+    py_state = random.getstate()
+    np_state = np.random.get_state()
+    torch_state = torch.get_rng_state()
+    cuda_states = torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
+    sionna_cfg = sionna.phy.config
+    s_py_state = sionna_cfg.py_rng.getstate() if hasattr(sionna_cfg, "py_rng") else None
+    s_np_state = (
+        sionna_cfg.np_rng.bit_generator.state
+        if hasattr(sionna_cfg, "np_rng") and hasattr(sionna_cfg.np_rng, "bit_generator")
+        else None
     )
+    s_torch_state = (
+        sionna_cfg.torch_rng.get_state()
+        if hasattr(sionna_cfg, "torch_rng") and hasattr(sionna_cfg.torch_rng, "get_state")
+        else None
+    )
+
+    try:
+        sionna_cfg.seed = cfg.pilot_seed
+        stream_manager = StreamManagement(np.array([[1]]), 1)
+        resource_grid = ResourceGrid(
+            num_ofdm_symbols=cfg.num_ofdm_symbols,
+            fft_size=cfg.fft_size,
+            subcarrier_spacing=cfg.subcarrier_spacing,
+            num_tx=1,
+            num_streams_per_tx=1,
+            cyclic_prefix_length=cfg.cyclic_prefix_length,
+            dc_null=cfg.dc_null,
+            pilot_pattern=cfg.pilot_pattern,
+            pilot_ofdm_symbol_indices=list(cfg.pilot_ofdm_symbol_indices),
+            num_guard_carriers=list(cfg.num_guard_carriers),
+        )
+    finally:
+        random.setstate(py_state)
+        np.random.set_state(np_state)
+        torch.set_rng_state(torch_state)
+        if cuda_states is not None:
+            torch.cuda.set_rng_state_all(cuda_states)
+        if s_py_state is not None:
+            sionna_cfg.py_rng.setstate(s_py_state)
+        if s_np_state is not None:
+            sionna_cfg.np_rng.bit_generator.state = s_np_state
+        if s_torch_state is not None:
+            sionna_cfg.torch_rng.set_state(s_torch_state)
     n = int(resource_grid.num_data_symbols * cfg.num_bits_per_symbol)
     k = int(n * cfg.coderate)
 
@@ -109,6 +151,7 @@ def build_e2e_system(
     ldpc_num_iter: int = 20,
     ldpc_cn_update: str = "boxplus-phi",
     device: torch.device | str | None = None,
+    comps: dict | None = None,
 ):
     """Build a Sionna E2ESystem Block for baselines or neural receivers."""
     from sionna.phy import Block
@@ -127,7 +170,8 @@ def build_e2e_system(
 
     from nn_6g.models.frozen_triton import NeuralReceiver
 
-    comps = build_sionna_components(cfg)
+    if comps is None:
+        comps = build_sionna_components(cfg)
     resource_grid = comps["resource_grid"]
     stream_manager = comps["stream_manager"]
     ut_antenna = comps["ut_antenna"]

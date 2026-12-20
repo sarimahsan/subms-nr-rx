@@ -17,6 +17,7 @@ from nn_6g.models.postact_bn import (
     extract_pilot_feats,
     fold_postact_bn,
 )
+from nn_6g.utils import set_seed
 
 
 def _fmt_time(seconds: float) -> str:
@@ -37,11 +38,13 @@ def train_postact(
     ckpt_every: int = 5000,
     out_dir: str = "checkpoints",
     compile_model: bool = True,
+    seed: int = 42,
 ):
     assert torch.cuda.is_available(), "CUDA GPU required for training."
     device = torch.device("cuda")
     os.makedirs(out_dir, exist_ok=True)
 
+    set_seed(seed)
     torch.backends.cudnn.benchmark = True
     torch._dynamo.config.recompile_limit = 64
     torch._dynamo.reset()
@@ -59,7 +62,7 @@ def train_postact(
     rx = rx.to(memory_format=torch.channels_last)
     rx.channels_last = True
 
-    e2e = build_e2e_system("neural-receiver", cfg=cfg, training=True, rx_module=rx, device=device)
+    e2e = build_e2e_system("neural-receiver", cfg=cfg, training=True, rx_module=rx, device=device, comps=comps)
     train_fn = torch.compile(e2e, mode="default") if compile_model else e2e
 
     opt = torch.optim.Adam(rx.parameters(), lr=lr)
@@ -158,6 +161,7 @@ def main():
     parser.add_argument("--out-dir", type=str, default="checkpoints")
     parser.add_argument("--no-amp", action="store_true")
     parser.add_argument("--no-compile", action="store_true")
+    parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
     for c in args.channels:
@@ -169,6 +173,7 @@ def main():
             use_amp=not args.no_amp,
             out_dir=args.out_dir,
             compile_model=not args.no_compile,
+            seed=args.seed,
         )
 
 

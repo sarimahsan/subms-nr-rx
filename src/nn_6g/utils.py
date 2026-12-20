@@ -16,12 +16,17 @@ import torch
 
 
 def set_seed(seed: int) -> None:
-    """Fix Python, NumPy, and PyTorch RNG seeds for deterministic experiments."""
+    """Fix Python, NumPy, PyTorch, and Sionna RNG seeds for deterministic experiments."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
+    try:
+        import sionna.phy
+        sionna.phy.config.seed = seed
+    except ImportError:
+        pass
 
 
 def query_gpu_telemetry() -> dict[str, Any]:

@@ -116,6 +116,7 @@ def train_and_eval_variant(
     pilot_feats: torch.Tensor,
     device: torch.device,
     test_seed: int = 2026,
+    comps: dict | None = None,
 ) -> dict[str, float]:
     from sionna.phy.channel import OFDMChannel
     from sionna.phy.channel.tr38901 import CDL
@@ -123,7 +124,7 @@ def train_and_eval_variant(
     set_seed(seed)
     rx, per_sample_snr, should_fold = build_variant(name, cfg, pilot_feats)
     rx = rx.to(device)
-    e2e = build_e2e_system("neural-receiver", cfg=cfg, training=True, rx_module=rx, device=device)
+    e2e = build_e2e_system("neural-receiver", cfg=cfg, training=True, rx_module=rx, device=device, comps=comps)
 
     opt = torch.optim.Adam(rx.parameters(), lr=1e-3)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=1e-5)
@@ -194,7 +195,7 @@ def main():
         for s in args.seeds:
             print(f"[Ablation] {name:28s} | seed={s} | steps={args.steps}...", flush=True)
             per_seed[name][str(s)] = train_and_eval_variant(
-                name, s, args.steps, args.batch_size, args.eval_batches, cfg, pilot_feats, device
+                name, s, args.steps, args.batch_size, args.eval_batches, cfg, pilot_feats, device, comps=comps
             )
 
         summary[name] = {}
