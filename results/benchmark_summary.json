@@ -1,0 +1,108 @@
+{
+  "hardware": {
+    "gpu": "NVIDIA Tesla T4 (SM_75)",
+    "pytorch": "2.14.1+cu130",
+    "cudnn": 92900
+  },
+  "waveform": {
+    "carrier_frequency_hz": 3500000000.0,
+    "subcarrier_spacing_hz": 30000.0,
+    "num_ofdm_symbols": 14,
+    "fft_size": 128,
+    "modulation": "QPSK (2 bits/symbol)",
+    "coderate": 0.5,
+    "cdl_model": "C",
+    "delay_spread_s": 1e-7,
+    "speed_ms": 10.0,
+    "antenna_config": "1x2 SIMO uplink (UT 1-ant V, BS 1x1 dual-pol VH)"
+  },
+  "cudnn_conv_cliff_b8_ms": {
+    "cudnn_disabled_sgemm": 2.397,
+    "cudnn_benchmark_nchw_fp32": 203.742,
+    "cudnn_benchmark_nhwc_fp32": 0.843,
+    "fp16_autocast_nhwc": 0.236
+  },
+  "rx_latency_ms": {
+    "stock_sionna_fp32_eager": {
+      "b1_p50": 3.85,
+      "b4_p50": 6.79,
+      "b8_p50": 1620.58,
+      "b16_p50": 1406.61,
+      "b32_p50": 35.44,
+      "b64_p50": 73.29
+    },
+    "track_a_frozen_c128_triton_cudagraph": {
+      "b1_pure_gpu": 0.50,
+      "b1_warm_single_p50": 0.69,
+      "b4_single_p50": 1.31,
+      "b8_single_p50": 2.72,
+      "max_abs_llr_diff_vs_fp32": 0.001803
+    },
+    "track_b1_postact_c128_30k_folded_fp16": {
+      "b1_p50": 0.42,
+      "b1_p99": 0.44,
+      "b4_p50": 1.16,
+      "b8_p50": 2.44,
+      "b8_p99": 2.47,
+      "max_abs_llr_diff_vs_fp32": 0.011901,
+      "llr_scale": 8.97
+    },
+    "track_b2_postact_c64_30k_folded_fp16": {
+      "b1_boosted_pure_gpu": 0.18,
+      "b1_cold_p50": 0.43,
+      "b1_cold_p99": 0.44,
+      "b4_p50": 0.80,
+      "b8_p50": 0.80,
+      "b8_p99": 0.86,
+      "b8_slots_per_s": 10032,
+      "max_abs_llr_diff_vs_fp32": 0.021234,
+      "llr_scale": 11.77
+    }
+  },
+  "ldpc5g_decoder_latency_ms": {
+    "eager_boxplus_phi_20it": { "b1": 26.91, "b8": 32.55 },
+    "compiled_boxplus_phi_20it": { "b1": 0.69, "b8": 1.66, "b64": 7.25 },
+    "compiled_boxplus_phi_10it": { "b1": 0.44, "b8": 0.85, "b64": 4.12 },
+    "compiled_boxplus_phi_8it":  { "b1": 0.32, "b8": 0.69, "b64": 3.29 },
+    "compiled_minsum_20it":      { "b1": 0.67, "b8": 2.50, "b64": 10.71 },
+    "compiled_minsum_10it":      { "b1": 0.36, "b8": 1.25, "b64": 5.81 },
+    "compiled_minsum_8it":       { "b1": 0.35, "b8": 1.00, "b64": 5.28 },
+    "pcie_h2d_d2h_roundtrip":    { "b1": 0.06, "b8": 0.11 }
+  },
+  "ood_bmd_rate_6_scenarios": {
+    "stock_c128_1500_pilot": {
+      "ID-CDL-C": 0.777, "Speed-30ms": 0.773, "DS-300ns": 0.641,
+      "CDL-A": 0.791, "SNR-m5dB": 0.249, "SNR-p12dB": 0.982
+    },
+    "postact_c64_1500_pilot": {
+      "ID-CDL-C": 0.764, "Speed-30ms": 0.778, "DS-300ns": 0.739,
+      "CDL-A": 0.787, "SNR-m5dB": 0.247, "SNR-p12dB": 0.965
+    },
+    "postact_c128_1500_pilot": {
+      "ID-CDL-C": 0.811, "Speed-30ms": 0.808, "DS-300ns": 0.791,
+      "CDL-A": 0.823, "SNR-m5dB": 0.265, "SNR-p12dB": 0.999
+    },
+    "postact_c64_30k_folded_fp16": {
+      "ID-CDL-C": 0.8439, "Speed-30ms": 0.8430, "DS-300ns": 0.8253,
+      "CDL-A": 0.8471, "SNR-m5dB": 0.3193, "SNR-p12dB": 1.0000
+    },
+    "postact_c128_30k_folded_fp16": {
+      "ID-CDL-C": 0.8451, "Speed-30ms": 0.8427, "DS-300ns": 0.8212,
+      "CDL-A": 0.8498, "SNR-m5dB": 0.3260, "SNR-p12dB": 1.0000
+    }
+  },
+  "bler_target_1e4_ebno_db": {
+    "baseline-perfect-csi": { "ebno_db": 1.0, "bler": 1.5625e-05 },
+    "postact_c128_fp16_ldpc20": { "ebno_db": 1.0, "bler": 7.0312e-05 },
+    "postact_c64_fp16_ldpc20": { "ebno_db": 1.5, "bler": 2.3438e-05 },
+    "postact_c128_fp16_ldpc10": { "ebno_db": 2.5, "bler": 0.0 },
+    "postact_c64_fp16_ldpc10": { "ebno_db": 2.5, "bler": 6.2500e-05 },
+    "stock_neural_receiver_ldpc20": { "ebno_db": 2.5, "bler": 8.5937e-05 },
+    "postact_c64_fp16_ldpc8": { "ebno_db": 3.5, "bler": 3.9063e-05 },
+    "baseline-ls-estimation": { "ebno_db": 5.5, "bler": 2.3438e-05 }
+  },
+  "training_30k_runs": {
+    "postact_c64": { "steps": 30000, "batch_size": 128, "elapsed": "35m 06s", "amp_skips": 8, "final_ema_rate": 0.7864 },
+    "postact_c128": { "steps": 30000, "batch_size": 128, "elapsed": "59m 06s", "amp_skips": 7, "final_ema_rate": 0.7901 }
+  }
+}

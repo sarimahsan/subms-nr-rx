@@ -1,0 +1,7 @@
+# Pinned reference environment (verified on Colab Tesla T4 / CUDA 13.0)
+# Adjust torch index URL for your local CUDA toolkit if needed.
+torch==2.14.1
+sionna>=1.0.0,<2.0.0
+numpy==2.0.2
+matplotlib==3.10.0
+pytest==8.3.4

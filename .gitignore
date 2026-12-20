@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ipynb_checkpoints/
+checkpoints/
+*.pt
+*.pth
+*.npz
+neural_receiver_weights
+.venv/
+venv/
