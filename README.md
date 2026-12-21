@@ -1,71 +1,85 @@
 # Sub-0.5 ms 5G NR OFDM Neural Receiver & LDPC5GDecoder (`nn-6g`)
 
-Real-time GPU systems optimization and architectural redesign of NVIDIA Sionna's 5G NR OFDM neural receiver (`tutorials/phy/Neural_Receiver.ipynb`) and `LDPC5GDecoder` pipeline on **NVIDIA Tesla T4 (`SM_75`)** (PyTorch `2.14.1+cu130`, cuDNN `9.29` / `92900`).
+Real-time GPU systems optimization and architectural redesign of NVIDIA Sionna's 5G NR OFDM neural receiver (`tutorials/phy/Neural_Receiver.ipynb`) and `LDPC5GDecoder` pipeline on **NVIDIA Tesla T4 (`SM_75`)**.
 
-- **Waveform:** 5G NR 30 kHz SCS (`0.50 ms` slot budget), 14 OFDM symbols, 128 subcarriers, QPSK, rate-1/2 5G LDPC, 1×2 SIMO uplink over 3GPP CDL-C (`10 m/s`, `100 ns` delay spread).
-- **Headline Result:** `PostActBNReceiver (C=64, Folded FP16 NHWC)` runs in **`0.18 ms` (`B=1` boosted) / `0.80 ms` (`B=8`, 10,032 slots/s)**, beats stock Sionna's `C=128` neural receiver by **~1.0 dB at `BLER = 1e-4`** (`1.5 dB` vs `2.5 dB`), and eliminates the stock model's OOD delay-spread collapse (`+0.184` bit BMD at `300 ns`).
+- **Waveform:** 5G NR 30 kHz SCS (`0.50 ms` slot budget), 14 OFDM symbols, 128 subcarriers, QPSK, rate-1/2 5G LDPC, 1×2 SIMO uplink over 3GPP CDL-C (`10 m/s`, `100 ns` delay spread, deterministic `pilot_seed=42`).
+- **Headline Result:** `PostActBNReceiver (C=64, Folded FP16 NHWC + CUDA Graph)` runs in **`0.21 ms` (`B=1`) / `0.80 ms` (`B=8`, 10,087 slots/s)** — **24× faster** at `B=1` and **14× faster** at `B=8` than stock eager — reaches `BLER ≤ 1e-4` at **`1.0 dB`** (within `0.5 dB` of oracle Perfect-CSI, **`4.5 dB` ahead of LS/LMMSE**, and **0.00 dB FP16 loss** vs FP32), runs the **entire `RX + Demapper + LDPC(8it)` chain in `0.82 ms` (`B=1`)**, and eliminates OOD delay-spread collapse (`+0.143` bit BMD at `400 ns` over Full-LN).
 
 ---
 
-## Key Engineering Findings
+## Key Engineering & ML Findings
 
-1. **Root-Caused & Eliminated the `1.6 s` cuDNN `92900` Cliff (`scripts/repro_cudnn_cliff.py`):**
-   - Stock `nn.Conv2d(128, 128, 3, padding=1)` in FP32 `NCHW` on `(8, 128, 14, 128)` hit `203.74 ms/conv` (`1,620.58 ms` total RX) at `B=8` and `1,406.61 ms` at `B=16` because cuDNN `9.29` silently dispatched a `256×256` FFT path even with `cudnn.benchmark = True`.
-   - Switching to `NHWC` (`channels_last`) dropped FP32 conv to `0.843 ms` and **FP16 Tensor Cores (`NHWC`) to `0.236 ms`** (~863× faster).
+1. **Hardware–Accuracy Co-Design (`PostActBNReceiver`, `src/nn_6g/models/postact_bn.py`):**
+   - **Controlled 3-Seed Ablation Finding (`results/logs/ablations_multiseed.json`):**
+     - Fixing the stock Sionna training bug (sampling per-sample `ebno_db` instead of a single scalar per batch) lifts `ID-CDL-C` from `0.732 -> 0.803` and `DS-300ns` from `0.542 -> 0.689`.
+     - Adding explicit pilot channels *alone* to spatial Full-LayerNorm does **not** fix OOD delay-spread collapse (`DS-300ns = 0.694`, `DS-400ns = 0.637`).
+     - **Replacing spatial Full-LayerNorm with Post-Activation BatchNorm** (`Conv -> BN -> ReLU`, linear skip path, 100% folded into `Conv2d` via `fuse_conv_bn_eval`) is what eliminates the OOD collapse: `DS-300ns` jumps `0.694 -> 0.789` (`+0.094`, std drops `4.7×`), `DS-400ns` jumps `0.637 -> 0.780` (`+0.143`), `CDL-B` `+0.075`, and LOS `CDL-D/E` `+0.054`.
+     - **No Pareto tradeoff:** Even `PostAct C=64` (4× fewer conv FLOPs) beats every Full-LN `C=128` variant across every OOD delay-spread and channel-profile test.
+   - **Zero FP16 Quantization Degradation:** Folded FP16 matches unfolded FP32 to **5 decimal places** across 13/13 OOD scenarios for `C=128` (`rel_diff = 0.12%`) and 11/13 for `C=64` (`rel_diff = 0.25%`), with identical `BLER = 8.59e-5` at `1.0 dB`.
 
 2. **Track A — Frozen-Weight Drop-In Optimization (`src/nn_6g/kernels/triton_ln.py`, `src/nn_6g/models/frozen_triton.py`):**
    - Stock `nn.LayerNorm([128, 14, 128])` normalizes `229,376` elements per sample with only `B` thread blocks, starving T4's 40 SMs and holding `3.67M` affine params (76% of the model).
-   - Built a **2-pass tiled Triton kernel** (`224×1024` tiles, fusing `ResidualAdd + LayerNorm + ReLU`) paired with FP16 `NHWC` and `torch.cuda.CUDAGraph`: **`0.50 ms` pure GPU / `0.69 ms` warm single-replay (`B=1`)**, **`2.72 ms` (`B=8`)**, max abs LLR diff `0.00180` vs FP32.
+   - A **2-pass tiled Triton kernel** (`ResidualAdd + LayerNorm + ReLU`) paired with FP16 `NHWC` and `torch.cuda.CUDAGraph` cuts stock eager latency from `4.93 ms -> 0.49 ms` (`B=1`, **10.1×**) and `11.03 ms -> 2.54 ms` (`B=8`, **4.3×**) with zero retraining.
 
-3. **Track B — `PostActBNReceiver` Redesign (`src/nn_6g/models/postact_bn.py`):**
-   - **Discovery:** Spatial `LayerNorm` was acting as an implicit positional encoding for pilot locations, causing a `-0.136` bit BMD collapse when delay spread tripled (`100 ns -> 300 ns`). Also fixed the stock tutorial bug where `ebno_db` was sampled as a single scalar `torch.empty(1)` per batch instead of per example (`torch.empty(batch_size)`).
-   - **Design:** Post-activation residual blocks (`Conv -> BN -> ReLU`, linear skip path) so 100% of `BatchNorm2d` layers fold into `Conv2d` (`fuse_conv_bn_eval`); **3 static pilot channels** (`pilots.real`, `pilots.imag`, `pilot_mask`) expanding input from 5 to 8 channels (Tensor Core aligned); per-sample FP32 AGC (`y * rsqrt(1 + no)`) + `log10(no)`; FP16 `NHWC` convs; FP32 output LLRs.
-   - **30k-Step Training:** `bs=128`, AMP + `GradScaler` (`8` overflow skips for `C=64`, `7` for `C=128` over 30k steps), `CosineAnnealingLR` (`1e-3 -> 1e-5`). Folded FP16 parity vs unfolded FP32: `0.0212` max abs diff (`C=64`, scale `11.77`, `0.18%`) and `0.0119` (`C=128`, scale `8.97`, `0.13%`).
+3. **True End-to-End `UnifiedChain` (`RX + Static GPU Demapper + Compiled LDPC5GDecoder`, `src/nn_6g/pipeline.py`):**
+   - Pre-extracting static GPU gather indices (`DEMAP_IDX`) eliminates `ResourceGridDemapper`'s lazy CPU NumPy overhead (verified bit-exact via `torch.equal`), enabling full-graph compilation of `UnifiedChain`.
+   - `PostAct C=64 + LDPC(8it)` runs end-to-end in **`0.82 ms` (`B=1`) / `1.50 ms` (`B=8`)**; `PostAct C=64 + LDPC(20it)` runs in **`1.20 ms` (`B=1`) / `1.85 ms` (`B=8`)**.
 
-4. **`LDPC5GDecoder` & TorchDynamo `ResourceGridDemapper` Fix (`src/nn_6g/pipeline.py`):**
-   - Eager `LDPC5GDecoder` took `26.91 ms` (`B=1`) / `32.55 ms` (`B=8`) due to Python launch overhead (PCIe H2D+D2H is only `0.06–0.11 ms`). Under `torch.compile(mode="reduce-overhead")`, `boxplus-phi` dropped to **`0.69 / 0.44 / 0.32 ms`** (`B=1`, `iter=20/10/8`) and **`1.66 / 0.85 / 0.69 ms`** (`B=8`) — running **~1.5× faster** than compiled `minsum`.
-   - Pre-extracting static GPU gather indices (`DEMAP_IDX`) eliminates `ResourceGridDemapper`'s lazy `torch.from_numpy` call (verified bit-exact via `torch.equal`), enabling full-graph compilation of `UnifiedChain`.
+4. **cuDNN Version-Specific Regression & Deterministic Pilot Seeding:**
+   - Isolated a `>200×` `B=8` `NCHW` FP32 conv cliff (`203.74 ms` on cuDNN `92900` vs `1.01 ms` on cuDNN `92400` in [cudnn_repro_tesla_t4_cudnn92400.json](results/logs/cudnn_repro_tesla_t4_cudnn92400.json)); `NHWC + FP16` stays at **`0.30 ms`** regardless of cuDNN version.
+   - Fixed a Sionna 2.x cross-process pitfall where `ResourceGrid(pilot_pattern="kronecker")` draws unseeded random QPSK pilots across train/eval calls; `build_sionna_components()` now fixes `pilot_seed=42` without perturbing caller RNG.
 
 ---
 
 ## Verified Benchmark & Accuracy Results (Tesla T4)
 
-### Latency & Throughput
+### Incremental RX & End-to-End `UnifiedChain` Latency (3-Repeat Mean `p50`, [latency_tesla_t4.json](results/logs/latency_tesla_t4.json))
 
-| Configuration | `B=1` RX | `B=8` RX | Peak RX Throughput | LDPC (`B=1` / `B=8`) | Est. Total GPU (`B=1` / `B=8`) |
+| Configuration | `B=1` | `B=8` | `B=32` | `B=64` | `B=8` Throughput |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Stock Sionna (FP32 Eager)** | `3.85 ms` | `1,620.58 ms` | ~260 slots/s | `26.91 / 32.55 ms` (Eager 20it) | `30.76 / 1,653.13 ms` |
-| **Track A: Frozen `C=128` (Triton + CUDAGraph)** | `0.50–0.69 ms` | `2.72 ms` | `2,960 slots/s` | `0.69 / 1.66 ms` (20it) | `~1.19–1.38 / 4.38 ms` |
-| **Track B1: 30k `PostAct C=128` (Folded FP16)** | **`0.42 ms`** (`p99 0.44`) | `2.44 ms` | `3,514 slots/s` | `0.44–0.69 / 0.85–1.66 ms` | `~0.86–1.11 / 3.29–4.10 ms` |
-| **Track B2: 30k `PostAct C=64` (Folded FP16)** | **`0.18 ms`** (`p99 0.19`) | **`0.80 ms`** | **`10,032 slots/s`** | `0.32–0.69 / 0.69–1.66 ms` | **`~0.50–0.87 / 1.49–2.46 ms`** |
+| `01_stock_fp32_nchw_eager` | `4.93 ms` | `11.03 ms` | `30.30 ms` | `61.27 ms` | `726 slots/s` |
+| `02_stock_fp16_nhwc_eager` | `3.82 ms` | `7.14 ms` | `20.04 ms` | `37.19 ms` | `1,121 slots/s` |
+| `03_triton_fused_fp16_nhwc_eager` | `2.87 ms` | `2.99 ms` | `11.03 ms` | `21.31 ms` | `2,700 slots/s` |
+| `04_triton_fused_fp16_nhwc_cudagraph` (Track A) | **`0.49 ms`** | `2.54 ms` | `10.86 ms` | `20.86 ms` | `3,158 slots/s` |
+| `05_postact_bn_c128_folded_fp16_cudagraph` (Track B1) | **`0.40 ms`** | `2.30 ms` | `9.47 ms` | `18.26 ms` | `3,486 slots/s` |
+| `06_postact_bn_c64_folded_fp16_cudagraph` (Track B2) | **`0.21 ms`** | **`0.80 ms`** | **`3.53 ms`** | **`6.87 ms`** | **`10,087 slots/s`** |
+| **`UnifiedChain`: `PostAct C=64 + LDPC(8it)`** | **`0.82 ms`** | **`1.50 ms`** | `3.96 ms` | `7.70 ms` | `5,348 slots/s` |
+| **`UnifiedChain`: `PostAct C=64 + LDPC(20it)`** | **`1.20 ms`** | **`1.85 ms`** | `5.51 ms` | `10.96 ms` | `4,334 slots/s` |
+| **`UnifiedChain`: `PostAct C=128 + LDPC(10it)`** | `1.36 ms` | `2.50 ms` | `9.70 ms` | `19.15 ms` | `3,205 slots/s` |
+| **`UnifiedChain`: `PostAct C=128 + LDPC(20it)`** | `1.63 ms` | `2.85 ms` | `10.62 ms` | `21.40 ms` | `2,810 slots/s` |
 
-*(At `B=1`, `C=64` measures `0.18 ms` at boosted clocks and `0.43 ms` before T4 leaves idle P-state.)*
+### Controlled 3-Seed Robustness Ablations (3,000 steps, `mean ± std`, [ablations_multiseed.json](results/logs/ablations_multiseed.json))
 
-### 6-Scenario ID & OOD Stress Test (BMD Rate, Higher is Better)
+| Variant | `ID-CDL-C` | `Speed-60ms` | `DS-300ns` | `DS-400ns` | `CDL-B` | `CDL-D` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| 1. `stock_scalar_snr` | `0.7320 ± 0.0013` | `0.7126 ± 0.0011` | `0.5421 ± 0.0266` | `0.4614 ± 0.0458` | `0.6611 ± 0.0054` | `0.7572 ± 0.0066` |
+| 2. `stock_persample_snr` | `0.8030 ± 0.0071` | `0.7853 ± 0.0064` | `0.6894 ± 0.0123` | `0.6282 ± 0.0223` | `0.7305 ± 0.0056` | `0.7748 ± 0.0057` |
+| 3. `stock_persample_agc` | `0.8076 ± 0.0008` | `0.7902 ± 0.0004` | `0.6963 ± 0.0223` | `0.6399 ± 0.0367` | `0.7357 ± 0.0034` | `0.7662 ± 0.0023` |
+| 4. `stock_persample_agc_pilots` | `0.7769 ± 0.0155` | `0.7599 ± 0.0168` | `0.6942 ± 0.0169` | `0.6372 ± 0.0127` | `0.7157 ± 0.0120` | `0.7738 ± 0.0058` |
+| 5. **`postact_bn_c128`** | **`0.8125 ± 0.0032`** | **`0.8080 ± 0.0030`** | **`0.7886 ± 0.0036`** | **`0.7799 ± 0.0036`** | **`0.7907 ± 0.0035`** | **`0.8281 ± 0.0018`** |
+| 6. **`postact_bn_c64`** | `0.7927 ± 0.0079` | `0.7889 ± 0.0078` | `0.7708 ± 0.0072` | `0.7625 ± 0.0072` | `0.7737 ± 0.0067` | `0.8176 ± 0.0037` |
 
-| Scenario | Stock `C=128` *(1.5k)* | `PostAct C=64` *(1.5k)* | `PostAct C=128` *(1.5k)* | `PostAct C=64` *(30k FP16)* | `PostAct C=128` *(30k FP16)* |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **`ID-CDL-C` (10 m/s, 100 ns, 2 dB)** | `0.777` | `0.764` | `0.811` | `0.8439` | **`0.8451`** |
-| **`Speed-30ms` (30 m/s)** | `0.773` | `0.778` | `0.808` | **`0.8430`** | `0.8427` |
-| **`DS-300ns` (300 ns)** | `0.641` | `0.739` | `0.791` | **`0.8253`** | `0.8212` |
-| **`CDL-A` (unseen profile)** | `0.791` | `0.787` | `0.823` | `0.8471` | **`0.8498`** |
-| **`SNR-m5dB` (-5 dB)** | `0.249` | `0.247` | `0.265` | `0.3193` | **`0.3260`** |
-| **`SNR-p12dB` (+12 dB)** | `0.982` | `0.965` | `0.999` | **`1.0000`** | **`1.0000`** |
+### 30k-Step Extended 13-Scenario OOD BMD & End-to-End BLER ([eval_bler_ber_ood.json](results/logs/eval_bler_ber_ood.json))
 
-### End-to-End BLER (`CDL-C`, `10 m/s`, `100 ns`)
+| Model (30k Folded FP16) | `ID-CDL-C` | `Speed-60ms` | `DS-300ns` | `DS-400ns` | `CDL-A` | `CDL-B` | `CDL-D` | `SNR +12 dB` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`PostAct C=64` (FP16)** | `0.8435` | `0.8391` | `0.8235` | `0.8129` | `0.8458` | `0.8164` | `0.8396` | `1.0000` |
+| **`PostAct C=128` (FP16)** | **`0.8459`** | **`0.8406`** | **`0.8264`** | **`0.8159`** | **`0.8480`** | **`0.8194`** | **`0.8417`** | **`1.0000`** |
 
-| System | `Eb/N0` for `BLER < 1e-4` | BLER @ `0.0 dB` | BLER @ `1.0 dB` |
+| System | `Eb/N0` for `BLER ≤ 1e-4` | BLER @ `0.0 dB` | BLER @ `1.0 dB` |
 | :--- | :---: | :---: | :---: |
-| `baseline-perfect-csi` | `1.0 dB` (`1.56e-5`) | `1.41e-4` | `1.56e-5` |
-| `PostAct C=128 FP16 (LDPC 20it)` | **`1.0 dB`** (`7.03e-5`) | `5.16e-4` | `7.03e-5` |
-| `PostAct C=64  FP16 (LDPC 20it)` | **`1.5 dB`** (`2.34e-5`) | `5.55e-4` | `1.33e-4` |
-| `PostAct C=128 FP16 (LDPC 10it)` | `2.5 dB` (`0` err) | `3.40e-3` | `3.75e-4` |
-| `PostAct C=64  FP16 (LDPC 10it)` | `2.5 dB` (`6.25e-5`) | `4.22e-3` | `6.09e-4` |
-| Stock `neural-receiver` (LDPC 20it) | `2.5 dB` (`8.59e-5`) | `1.42e-3` | `3.13e-4` |
-| `PostAct C=64  FP16 (LDPC 8it)` | `3.5 dB` (`3.91e-5`) | `3.40e-2` | `1.12e-3` |
-| `baseline-ls-estimation` | `5.5 dB` (`2.34e-5`) | `1.00e+0` | `1.00e+0` |
+| `baseline-perfect-csi` (20it, oracle) | `0.5 dB` (`7.81e-5`) | `2.11e-4` | `0` |
+| **`PostAct C=128 FP16 (LDPC 50it)`** | **`0.5 dB`** (`9.38e-5`) | **`1.95e-4`** | **`0`** |
+| **`PostAct C=128 FP16 (LDPC 20it)`** | **`1.0 dB`** (`6.25e-5`) | `4.69e-4` | `6.25e-5` |
+| **`PostAct C=64  FP16 (LDPC 20it)`** | **`1.0 dB`** (`8.59e-5`) | `5.86e-4` | `8.59e-5` |
+| **`PostAct C=64  FP32 (LDPC 20it)`** | **`1.0 dB`** (`8.59e-5`) | `5.78e-4` | `8.59e-5` |
+| `PostAct C=128 FP16 (LDPC 10it)` | `2.5 dB` (`7.81e-5`) | `3.14e-3` | `3.83e-4` |
+| `PostAct C=64  FP16 (LDPC 10it)` | `3.0 dB` (`1.56e-5`) | `4.20e-3` | `4.14e-4` |
+| `PostAct C=64  FP16 (LDPC 8it)` | `3.0 dB` (`7.03e-5`) | `3.42e-2` | `1.05e-3` |
+| `baseline-ls-estimation` (20it) | `5.5 dB` (`2.34e-5`) | `1.00e+0` | `1.00e+0` |
 
-![BLER Comparison](results/bler_comparison_30k.png)
+![BLER Comparison with 95% Wilson CIs](results/bler_comparison_ci.png)
+![BER Comparison](results/ber_comparison.png)
 
 ---
 
@@ -74,7 +88,8 @@ Real-time GPU systems optimization and architectural redesign of NVIDIA Sionna's
 ```text
 nn-6g/
 ├── src/nn_6g/
-│   ├── config.py                # 5G NR grid, CDL channel & E2ESystem builders
+│   ├── config.py                # 5G NR grid (deterministic pilot_seed=42), CDL & E2ESystem builders
+│   ├── utils.py                 # Seeding (Py/NumPy/Torch/Sionna), GPU telemetry, CUDA-event timing & Wilson CIs
 │   ├── models/
 │   │   ├── postact_bn.py        # Track B: PostActBNReceiver, pilot features & BN folding
 │   │   └── frozen_triton.py     # Track A: stock NeuralReceiver, FP16 & Triton-fused variants
@@ -83,17 +98,22 @@ nn-6g/
 │   └── pipeline.py              # Static GPU DEMAP_IDX extraction & UnifiedChain
 ├── scripts/
 │   ├── train_postact.py         # 30k-step AMP + CosineAnnealingLR training CLI
-│   ├── eval_bler_ood.py         # Parity, 6-scenario OOD BMD & sim_ber BLER sweep
-│   ├── bench_latency.py         # Raw CUDAGraph RX-only + UnifiedChain benchmarks
-│   └── repro_cudnn_cliff.py     # Minimal PyTorch/cuDNN 92900 NCHW FP32 FFT cliff repro
-├── tests/
-│   ├── test_models.py           # Shapes, BN-folding exactness, FP32 vs FP16 parity
-│   ├── test_demapper_parity.py  # Bit-exact DEMAP_IDX vs ResourceGridDemapper
-│   └── test_triton_ln.py        # CUDA/Triton kernel & fused receiver parity
+│   ├── eval_bler_ood.py         # Parity, 13-scenario OOD BMD & BLER/BER sweep with 95% Wilson CIs
+│   ├── run_ablations.py         # Multi-seed progressive robustness ablations
+│   ├── bench_latency.py         # Incremental RX, matched LDPC & UnifiedChain GPU benchmarks
+│   ├── repro_cudnn_cliff.py     # Zero-Sionna PyTorch/cuDNN NCHW vs NHWC conv repro + profiler
+│   ├── plot_results.py          # Standalone BLER (with CIs) & BER figure generator
+│   ├── aggregate_gpu_results.py # Cross-GPU latency table aggregator
+│   └── run_all.py               # Single-command end-to-end verification runner
+├── tests/                       # Pytest correctness, parity, extreme-SNR & CUDA Graph tests
 ├── results/
-│   ├── bler_comparison_30k.png  # Extracted BLER plot from verified 30k evaluation
-│   └── benchmark_summary.json   # Structured latency, OOD BMD & BLER data
-└── notebooks/archive/           # Original Colab notebooks preserved for provenance
+│   ├── bler_comparison_ci.png   # Verified 30k BLER plot with 95% Wilson error bars
+│   ├── ber_comparison.png       # Verified 30k BER plot
+│   ├── benchmark_summary.json   # Structured latency, ablation, OOD BMD & BLER summary
+│   └── logs/                    # Raw JSON logs (latency, eval, ablations, cuDNN repro)
+└── notebooks/
+    ├── kaggle_2xt4_remaining.ipynb  # Kaggle 2x T4 parallel train + eval notebook
+    └── archive/                     # Original Colab notebooks preserved for provenance
 ```
 
 ---
@@ -106,19 +126,24 @@ pip install -e ".[sionna,dev]"
 # Run unit & parity tests (CUDA/Triton/Sionna tests auto-skip if unavailable)
 pytest -v
 
-# Reproduce the cuDNN 92900 FP32 NCHW FFT cliff on T4
+# Reproduce the cuDNN NCHW vs NHWC conv behavior on T4
 python scripts/repro_cudnn_cliff.py
 
-# Train PostActBNReceiver (C=64 and C=128, 30k steps)
-python scripts/train_postact.py --channels 64 128 --steps 30000 --batch-size 128
+# Train PostActBNReceiver (C=64 and C=128, 30k steps, deterministic seed=42)
+python scripts/train_postact.py --channels 64 128 --steps 30000 --batch-size 128 --seed 42
 
-# Evaluate OOD BMD + BLER curves
+# Evaluate FP32/FP16 parity, 13-scenario OOD BMD & BLER/BER curves + regenerate figures
 python scripts/eval_bler_ood.py \
   --c64-ckpt checkpoints/postact_c64_30000_fp32.pt \
-  --c128-ckpt checkpoints/postact_c128_30000_fp32.pt
+  --c128-ckpt checkpoints/postact_c128_30000_fp32.pt \
+  --extended-ood --ldpc-iters 8 10 20 50 --max-mc-iter 1000
+python scripts/plot_results.py
 
-# Benchmark Raw CUDAGraph RX-only & UnifiedChain GPU latency
-python scripts/bench_latency.py --burn-in \
+# Run multi-seed progressive robustness ablations
+python scripts/run_ablations.py --seeds 0 1 2 --steps 3000
+
+# Benchmark incremental RX, LDPC & UnifiedChain GPU latency
+python scripts/bench_latency.py --burn-in --batches 1 8 32 64 --runs 150 --repeats 3 \
   --c64-ckpt checkpoints/postact_c64_30000_fp32.pt \
   --c128-ckpt checkpoints/postact_c128_30000_fp32.pt
 ```

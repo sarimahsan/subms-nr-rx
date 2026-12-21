@@ -1,0 +1,372 @@
+{
+  "env": {
+    "timestamp_utc": "2026-12-20T09:54:53.842238+00:00",
+    "python": "3.13.18",
+    "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "torch": "2.14.1+cu130",
+    "cuda_runtime": "13.0",
+    "cudnn": 92400,
+    "triton": "3.8.0",
+    "sionna": "2.2.1",
+    "cuda_available": true,
+    "gpu_name": "Tesla T4",
+    "gpu_cc": "7.5",
+    "gpu_sm_count": 40,
+    "gpu_mem_gb": 14.56,
+    "telemetry": {
+      "name": "Tesla T4",
+      "sm_clock": "300 MHz",
+      "max_sm_clock": "1590 MHz",
+      "power_draw": "33.71 W",
+      "power_limit": "70.00 W",
+      "temperature_c": "77",
+      "pstate": "P0"
+    }
+  },
+  "timings": {
+    "1": {
+      "cudnn_disabled_sgemm": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 19.365,
+        "p50_ms": 0.2721,
+        "p95_ms": 0.2984,
+        "p99_ms": 0.3002,
+        "mean_ms": 0.2746,
+        "std_ms": 0.012
+      },
+      "cudnn_bench_false_fp32_nchw": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 147.657,
+        "p50_ms": 0.1846,
+        "p95_ms": 0.2467,
+        "p99_ms": 0.2609,
+        "mean_ms": 0.1942,
+        "std_ms": 0.0233
+      },
+      "cudnn_bench_true_fp32_nchw": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 0.54,
+        "p50_ms": 0.1803,
+        "p95_ms": 0.2034,
+        "p99_ms": 0.2086,
+        "mean_ms": 0.184,
+        "std_ms": 0.0082
+      },
+      "cudnn_bench_true_fp32_nhwc": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 27.246,
+        "p50_ms": 0.221,
+        "p95_ms": 0.242,
+        "p99_ms": 0.245,
+        "mean_ms": 0.2249,
+        "std_ms": 0.0089
+      },
+      "cudnn_bench_true_fp16_nhwc": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 21.73,
+        "p50_ms": 0.1351,
+        "p95_ms": 0.2028,
+        "p99_ms": 0.2034,
+        "mean_ms": 0.1465,
+        "std_ms": 0.0241
+      }
+    },
+    "4": {
+      "cudnn_disabled_sgemm": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 3.269,
+        "p50_ms": 0.9396,
+        "p95_ms": 0.9581,
+        "p99_ms": 1.037,
+        "mean_ms": 0.9459,
+        "std_ms": 0.0263
+      },
+      "cudnn_bench_false_fp32_nchw": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 1.772,
+        "p50_ms": 0.5447,
+        "p95_ms": 0.5613,
+        "p99_ms": 0.5636,
+        "mean_ms": 0.5468,
+        "std_ms": 0.0077
+      },
+      "cudnn_bench_true_fp32_nchw": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 1.596,
+        "p50_ms": 0.5444,
+        "p95_ms": 0.5578,
+        "p99_ms": 0.5602,
+        "mean_ms": 0.5457,
+        "std_ms": 0.0064
+      },
+      "cudnn_bench_true_fp32_nhwc": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 226.044,
+        "p50_ms": 0.4091,
+        "p95_ms": 0.4628,
+        "p99_ms": 0.4809,
+        "mean_ms": 0.4156,
+        "std_ms": 0.0202
+      },
+      "cudnn_bench_true_fp16_nhwc": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 14.095,
+        "p50_ms": 0.1924,
+        "p95_ms": 0.2626,
+        "p99_ms": 0.2688,
+        "mean_ms": 0.2039,
+        "std_ms": 0.0251
+      }
+    },
+    "8": {
+      "cudnn_disabled_sgemm": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 4.816,
+        "p50_ms": 1.3616,
+        "p95_ms": 1.589,
+        "p99_ms": 1.5942,
+        "mean_ms": 1.443,
+        "std_ms": 0.1094
+      },
+      "cudnn_bench_false_fp32_nchw": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 2.536,
+        "p50_ms": 0.94,
+        "p95_ms": 0.9655,
+        "p99_ms": 0.9712,
+        "mean_ms": 0.8947,
+        "std_ms": 0.0639
+      },
+      "cudnn_bench_true_fp32_nchw": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 2.763,
+        "p50_ms": 1.0066,
+        "p95_ms": 1.0197,
+        "p99_ms": 1.0289,
+        "mean_ms": 1.0027,
+        "std_ms": 0.0193
+      },
+      "cudnn_bench_true_fp32_nhwc": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 172.297,
+        "p50_ms": 0.8899,
+        "p95_ms": 0.9571,
+        "p99_ms": 1.0921,
+        "mean_ms": 0.9042,
+        "std_ms": 0.0611
+      },
+      "cudnn_bench_true_fp16_nhwc": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 26.396,
+        "p50_ms": 0.3001,
+        "p95_ms": 0.3115,
+        "p99_ms": 0.3145,
+        "mean_ms": 0.3011,
+        "std_ms": 0.0063
+      }
+    },
+    "16": {
+      "cudnn_disabled_sgemm": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 8.251,
+        "p50_ms": 3.2881,
+        "p95_ms": 3.7437,
+        "p99_ms": 3.769,
+        "mean_ms": 3.3029,
+        "std_ms": 0.3409
+      },
+      "cudnn_bench_false_fp32_nchw": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 6.179,
+        "p50_ms": 1.4594,
+        "p95_ms": 1.4788,
+        "p99_ms": 1.4815,
+        "mean_ms": 1.4625,
+        "std_ms": 0.008
+      },
+      "cudnn_bench_true_fp32_nchw": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 4.315,
+        "p50_ms": 1.4863,
+        "p95_ms": 1.5179,
+        "p99_ms": 1.5272,
+        "mean_ms": 1.491,
+        "std_ms": 0.017
+      },
+      "cudnn_bench_true_fp32_nhwc": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 163.183,
+        "p50_ms": 2.1441,
+        "p95_ms": 2.1966,
+        "p99_ms": 2.2006,
+        "mean_ms": 2.1491,
+        "std_ms": 0.0326
+      },
+      "cudnn_bench_true_fp16_nhwc": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 17.724,
+        "p50_ms": 0.6184,
+        "p95_ms": 0.6317,
+        "p99_ms": 0.6461,
+        "mean_ms": 0.6177,
+        "std_ms": 0.0125
+      }
+    },
+    "32": {
+      "cudnn_disabled_sgemm": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 19.679,
+        "p50_ms": 7.396,
+        "p95_ms": 7.4283,
+        "p99_ms": 7.4446,
+        "mean_ms": 7.2403,
+        "std_ms": 0.2714
+      },
+      "cudnn_bench_false_fp32_nchw": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 9.867,
+        "p50_ms": 2.963,
+        "p95_ms": 3.0803,
+        "p99_ms": 3.0807,
+        "mean_ms": 2.9167,
+        "std_ms": 0.1235
+      },
+      "cudnn_bench_true_fp32_nchw": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 9.31,
+        "p50_ms": 3.2013,
+        "p95_ms": 3.2168,
+        "p99_ms": 3.2251,
+        "mean_ms": 3.1956,
+        "std_ms": 0.0203
+      },
+      "cudnn_bench_true_fp32_nhwc": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 152.912,
+        "p50_ms": 3.8916,
+        "p95_ms": 4.2993,
+        "p99_ms": 4.3047,
+        "mean_ms": 3.9061,
+        "std_ms": 0.38
+      },
+      "cudnn_bench_true_fp16_nhwc": {
+        "runs": 20,
+        "warmup_iters": 3,
+        "warmup_total_ms": 26.849,
+        "p50_ms": 1.1288,
+        "p95_ms": 1.1654,
+        "p99_ms": 1.1673,
+        "mean_ms": 1.1361,
+        "std_ms": 0.0165
+      }
+    }
+  },
+  "profiler_b8_nchw": [
+    {
+      "name": "_5x_cudnn_volta_scudnn_winograd_128x128_ldg1_ldg4_relu_tile148t_nt_v1",
+      "self_cuda_ms": 1.3885,
+      "calls": 3
+    },
+    {
+      "name": "void at::native::elementwise_kernel<128, 2, at::native::gpu_kernel_impl_nocast<at::native::CUDAFunctor_add<float> >(at::TensorIteratorBase&, at::native::CUDAFunctor_add<float> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::CUDAFunctor_add<float> >(at::TensorIteratorBase&, at::native::CUDAFunctor_add<float> const&)::{lambda(int)#1})",
+      "self_cuda_ms": 0.1851,
+      "calls": 3
+    },
+    {
+      "name": "void cudnn::winograd::generateWinogradTilesKernel<0, float, float>(cudnn::winograd::GenerateWinogradTilesParams<float, float>)",
+      "self_cuda_ms": 0.0182,
+      "calls": 3
+    },
+    {
+      "name": "cudaPeekAtLastError",
+      "self_cuda_ms": 0.0,
+      "calls": 6
+    },
+    {
+      "name": "Activity Buffer Request",
+      "self_cuda_ms": 0.0,
+      "calls": 1
+    },
+    {
+      "name": "cudaLaunchKernel",
+      "self_cuda_ms": 0.0,
+      "calls": 9
+    },
+    {
+      "name": "cudaGetErrorString",
+      "self_cuda_ms": 0.0,
+      "calls": 3
+    },
+    {
+      "name": "cudaDeviceSynchronize",
+      "self_cuda_ms": 0.0,
+      "calls": 2
+    }
+  ],
+  "profiler_b8_nhwc": [
+    {
+      "name": "_5x_cudnn_volta_scudnn_winograd_128x128_ldg1_ldg4_relu_tile148t_nt_v1",
+      "self_cuda_ms": 1.3864,
+      "calls": 3
+    },
+    {
+      "name": "void cudnn::engines_precompiled::nhwcToNchwKernel<float, float, float, true, false, (cudnnKernelDataType_t)0>(cudnn::engines_precompiled::nhwc2nchw_params_t<float>, float const*, float*)",
+      "self_cuda_ms": 0.2312,
+      "calls": 6
+    },
+    {
+      "name": "void at::native::elementwise_kernel<128, 2, at::native::gpu_kernel_impl_nocast<at::native::CUDAFunctor_add<float> >(at::TensorIteratorBase&, at::native::CUDAFunctor_add<float> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::CUDAFunctor_add<float> >(at::TensorIteratorBase&, at::native::CUDAFunctor_add<float> const&)::{lambda(int)#1})",
+      "self_cuda_ms": 0.196,
+      "calls": 3
+    },
+    {
+      "name": "void cudnn::engines_precompiled::nchwToNhwcKernel<float, float, float, false, true, (cudnnKernelDataType_t)0>(cudnn::engines_precompiled::nchw2nhwc_params_t<float>, float const*, float*)",
+      "self_cuda_ms": 0.1958,
+      "calls": 3
+    },
+    {
+      "name": "void cudnn::winograd::generateWinogradTilesKernel<0, float, float>(cudnn::winograd::GenerateWinogradTilesParams<float, float>)",
+      "self_cuda_ms": 0.0108,
+      "calls": 3
+    },
+    {
+      "name": "Activity Buffer Request",
+      "self_cuda_ms": 0.0,
+      "calls": 1
+    },
+    {
+      "name": "cudaLaunchKernel",
+      "self_cuda_ms": 0.0,
+      "calls": 18
+    },
+    {
+      "name": "cudaGetErrorString",
+      "self_cuda_ms": 0.0,
+      "calls": 12
+    }
+  ]
+}
