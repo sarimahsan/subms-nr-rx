@@ -15,6 +15,7 @@
       "sionna": "2.2.1",
       "logs": [
         "results/logs/eval_bler_ber_ood.json",
+        "results/logs/eval_30k_fair_and_multiseed.json",
         "results/logs/ablations_multiseed.json"
       ]
     }
@@ -33,13 +34,15 @@
     "antenna_config": "1x2 SIMO uplink (UT 1-ant V, BS 1x1 dual-pol VH)"
   },
   "cudnn_conv_cliff_b8_ms": {
-    "cudnn_92900_cliff_reference": {
+    "cudnn_92900_preliminary_unlogged": {
+      "note": "Observed in prior notebook session with benchmark=True; raw JSON log + benchmark=False check still pending.",
       "cudnn_disabled_sgemm": 2.397,
       "cudnn_benchmark_nchw_fp32": 203.742,
       "cudnn_benchmark_nhwc_fp32": 0.843,
       "fp16_autocast_nhwc": 0.236
     },
     "cudnn_92400_verified_repro": {
+      "log": "results/logs/cudnn_repro_tesla_t4_cudnn92400.json",
       "cudnn_disabled_sgemm": 1.3616,
       "cudnn_bench_false_fp32_nchw": 0.94,
       "cudnn_bench_true_fp32_nchw": 1.0066,
@@ -47,70 +50,75 @@
       "cudnn_bench_true_fp16_nhwc": 0.3001
     }
   },
-  "rx_latency_3repeat_mean_p50_ms": {
+  "rx_latency_3repeat_mean_std_ms": {
     "01_stock_fp32_nchw_eager": {
-      "b1": 4.926, "b8": 11.028, "b32": 30.303, "b64": 61.265
+      "b1_p50": "4.93+/-1.63", "b1_p95": "5.09+/-1.62",
+      "b8_p50": "11.03+/-0.29", "b8_p95": "11.41+/-0.53",
+      "b32_p50": "30.30+/-2.02", "b64_p50": "61.27+/-5.89"
     },
     "02_stock_fp16_nhwc_eager": {
-      "b1": 3.818, "b8": 7.141, "b32": 20.037, "b64": 37.189
+      "b1_p50": "3.82+/-0.09", "b1_p95": "4.47+/-0.46",
+      "b8_p50": "7.14+/-0.20", "b8_p95": "7.48+/-0.34",
+      "b32_p50": "20.04+/-1.27", "b64_p50": "37.19+/-2.37"
     },
     "03_triton_fused_fp16_nhwc_eager": {
-      "b1": 2.866, "b8": 2.985, "b32": 11.032, "b64": 21.306
+      "b1_p50": "2.87+/-0.37", "b1_p95": "3.76+/-0.66",
+      "b8_p50": "2.99+/-0.26", "b8_p95": "3.81+/-0.40",
+      "b32_p50": "11.03+/-0.93", "b64_p50": "21.31+/-1.65"
     },
     "04_triton_fused_fp16_nhwc_cudagraph": {
-      "b1": 0.486, "b8": 2.540, "b32": 10.858, "b64": 20.856, "b8_slots_per_s": 3158
+      "b1_p50": "0.49+/-0.02", "b1_p95": "0.50+/-0.02",
+      "b8_p50": "2.54+/-0.13", "b8_p95": "2.58+/-0.11",
+      "b32_p50": "10.86+/-0.86", "b64_p50": "20.86+/-1.28",
+      "b8_slots_per_s": 3158
     },
     "05_postact_bn_c128_folded_fp16_cudagraph": {
-      "b1": 0.402, "b8": 2.297, "b32": 9.471, "b64": 18.263, "b8_slots_per_s": 3486,
+      "b1_p50": "0.40+/-0.01", "b1_p95": "0.43+/-0.01",
+      "b8_p50": "2.30+/-0.07", "b8_p95": "2.32+/-0.08",
+      "b32_p50": "9.47+/-0.50", "b64_p50": "18.26+/-0.82",
+      "b8_slots_per_s": 3486,
       "max_abs_llr_diff_vs_fp32": 0.012714, "llr_scale": 10.55, "rel_diff": 0.001205
     },
     "06_postact_bn_c64_folded_fp16_cudagraph": {
-      "b1": 0.208, "b8": 0.795, "b32": 3.529, "b64": 6.873, "b8_slots_per_s": 10087,
+      "b1_p50": "0.21+/-0.01", "b1_p95": "0.25+/-0.02",
+      "b8_p50": "0.80+/-0.04", "b8_p95": "0.83+/-0.05",
+      "b32_p50": "3.53+/-0.10", "b64_p50": "6.87+/-0.17",
+      "b8_slots_per_s": 10087,
       "max_abs_llr_diff_vs_fp32": 0.025262, "llr_scale": 9.91, "rel_diff": 0.002549
     }
   },
-  "unified_chain_3repeat_mean_p50_ms": {
-    "postact_c64_ldpc_8it":  { "b1": 0.821, "b8": 1.496, "b32": 3.955, "b64": 7.704 },
-    "postact_c64_ldpc_10it": { "b1": 0.938, "b8": 1.916, "b32": 4.207, "b64": 8.207 },
-    "postact_c64_ldpc_20it": { "b1": 1.203, "b8": 1.846, "b32": 5.514, "b64": 10.960 },
-    "postact_c128_ldpc_10it": { "b1": 1.358, "b8": 2.496, "b32": 9.695, "b64": 19.151 },
-    "postact_c128_ldpc_20it": { "b1": 1.627, "b8": 2.847, "b32": 10.620, "b64": 21.401 }
+  "unified_chain_3repeat_mean_std_ms": {
+    "postact_c64_ldpc_8it":   { "b1_p50": "0.82+/-0.02", "b1_p95": "0.88+/-0.01", "b8_p50": "1.50+/-0.07", "b8_p95": "2.06+/-0.03", "b32_p50": "3.95+/-0.02", "b64_p50": "7.70+/-0.05" },
+    "postact_c64_ldpc_10it":  { "b1_p50": "0.94+/-0.04", "b1_p95": "1.03+/-0.05", "b8_p50": "1.92+/-0.33", "b8_p95": "2.25+/-0.03", "b32_p50": "4.21+/-0.02", "b64_p50": "8.21+/-0.03" },
+    "postact_c64_ldpc_20it":  { "b1_p50": "1.20+/-0.01", "b1_p95": "1.28+/-0.05", "b8_p50": "1.85+/-0.30", "b8_p95": "2.96+/-0.01", "b32_p50": "5.51+/-0.03", "b64_p50": "10.96+/-0.09" },
+    "postact_c128_ldpc_10it": { "b1_p50": "1.36+/-0.01", "b1_p95": "1.42+/-0.01", "b8_p50": "2.50+/-0.05", "b8_p95": "3.84+/-0.02", "b32_p50": "9.70+/-0.26", "b64_p50": "19.15+/-0.50" },
+    "postact_c128_ldpc_20it": { "b1_p50": "1.63+/-0.11", "b1_p95": "1.77+/-0.02", "b8_p50": "2.85+/-0.01", "b8_p95": "4.41+/-0.32", "b32_p50": "10.62+/-0.09", "b64_p50": "21.40+/-0.55" }
   },
   "ablations_3seed_3000steps_mean_std": {
-    "stock_scalar_snr":          { "ID-CDL-C": "0.7320+/-0.0013", "DS-300ns": "0.5421+/-0.0266", "DS-400ns": "0.4614+/-0.0458", "CDL-B": "0.6611+/-0.0054", "CDL-D": "0.7572+/-0.0066" },
-    "stock_persample_snr":       { "ID-CDL-C": "0.8030+/-0.0071", "DS-300ns": "0.6894+/-0.0123", "DS-400ns": "0.6282+/-0.0223", "CDL-B": "0.7305+/-0.0056", "CDL-D": "0.7748+/-0.0057" },
-    "stock_persample_agc":       { "ID-CDL-C": "0.8076+/-0.0008", "DS-300ns": "0.6963+/-0.0223", "DS-400ns": "0.6399+/-0.0367", "CDL-B": "0.7357+/-0.0034", "CDL-D": "0.7662+/-0.0023" },
-    "stock_persample_agc_pilots":{ "ID-CDL-C": "0.7769+/-0.0155", "DS-300ns": "0.6942+/-0.0169", "DS-400ns": "0.6372+/-0.0127", "CDL-B": "0.7157+/-0.0120", "CDL-D": "0.7738+/-0.0058" },
-    "postact_bn_c128":           { "ID-CDL-C": "0.8125+/-0.0032", "DS-300ns": "0.7886+/-0.0036", "DS-400ns": "0.7799+/-0.0036", "CDL-B": "0.7907+/-0.0035", "CDL-D": "0.8281+/-0.0018" },
-    "postact_bn_c64":            { "ID-CDL-C": "0.7927+/-0.0079", "DS-300ns": "0.7708+/-0.0072", "DS-400ns": "0.7625+/-0.0072", "CDL-B": "0.7737+/-0.0067", "CDL-D": "0.8176+/-0.0037" }
+    "stock_scalar_snr":           { "ID-CDL-C": "0.7320+/-0.0013", "DS-300ns": "0.5421+/-0.0266", "DS-400ns": "0.4614+/-0.0458", "CDL-B": "0.6611+/-0.0054", "CDL-D": "0.7572+/-0.0066" },
+    "stock_persample_snr":        { "ID-CDL-C": "0.8030+/-0.0071", "DS-300ns": "0.6894+/-0.0123", "DS-400ns": "0.6282+/-0.0223", "CDL-B": "0.7305+/-0.0056", "CDL-D": "0.7748+/-0.0057" },
+    "stock_persample_agc":        { "ID-CDL-C": "0.8076+/-0.0008", "DS-300ns": "0.6963+/-0.0223", "DS-400ns": "0.6399+/-0.0367", "CDL-B": "0.7357+/-0.0034", "CDL-D": "0.7662+/-0.0023" },
+    "stock_persample_agc_pilots": { "ID-CDL-C": "0.7769+/-0.0155", "DS-300ns": "0.6942+/-0.0169", "DS-400ns": "0.6372+/-0.0127", "CDL-B": "0.7157+/-0.0120", "CDL-D": "0.7738+/-0.0058" },
+    "postact_bn_c128":            { "ID-CDL-C": "0.8125+/-0.0032", "DS-300ns": "0.7886+/-0.0036", "DS-400ns": "0.7799+/-0.0036", "CDL-B": "0.7907+/-0.0035", "CDL-D": "0.8281+/-0.0018" },
+    "postact_bn_c64":             { "ID-CDL-C": "0.7927+/-0.0079", "DS-300ns": "0.7708+/-0.0072", "DS-400ns": "0.7625+/-0.0072", "CDL-B": "0.7737+/-0.0067", "CDL-D": "0.8176+/-0.0037" }
   },
-  "ood_bmd_rate_13_scenarios_30k_folded_fp16": {
-    "postact_c64_30k_folded_fp16": {
-      "ID-CDL-C": 0.84354, "Speed-3ms": 0.84336, "Speed-30ms": 0.84306, "Speed-60ms": 0.83910,
-      "DS-200ns": 0.83315, "DS-300ns": 0.82348, "DS-400ns": 0.81292,
-      "CDL-A": 0.84580, "CDL-B": 0.81643, "CDL-D": 0.83963, "CDL-E": 0.83884,
-      "SNR-m5dB": 0.31855, "SNR-p12dB": 0.99995
-    },
-    "postact_c128_30k_folded_fp16": {
-      "ID-CDL-C": 0.84589, "Speed-3ms": 0.84576, "Speed-30ms": 0.84507, "Speed-60ms": 0.84064,
-      "DS-200ns": 0.83580, "DS-300ns": 0.82640, "DS-400ns": 0.81590,
-      "CDL-A": 0.84802, "CDL-B": 0.81938, "CDL-D": 0.84165, "CDL-E": 0.84087,
-      "SNR-m5dB": 0.32440, "SNR-p12dB": 0.99998
-    }
+  "ood_bmd_30k_fair_and_3seed_mean_std": {
+    "stock_pretrained_weights":  { "ID-CDL-C": 0.8463, "Speed-60ms": 0.8250, "DS-200ns": 0.7745, "DS-300ns": 0.6659, "DS-400ns": 0.5903, "CDL-A": 0.8435, "CDL-B": 0.7772, "CDL-D": 0.7810, "CDL-E": 0.7806 },
+    "stock_persample_30k_seed42":{ "ID-CDL-C": 0.8496, "Speed-60ms": 0.8289, "DS-200ns": 0.8111, "DS-300ns": 0.7620, "DS-400ns": 0.7079, "CDL-A": 0.8487, "CDL-B": 0.7866, "CDL-D": 0.8070, "CDL-E": 0.8061 },
+    "postact_c64_30k_fp16_3seed":  { "ID-CDL-C": "0.8435+/-0.0001", "Speed-60ms": "0.8390+/-0.0001", "DS-200ns": "0.8331+/-0.0001", "DS-300ns": "0.8234+/-0.0001", "DS-400ns": "0.8127+/-0.0002", "CDL-A": "0.8457+/-0.0001", "CDL-B": "0.8161+/-0.0002", "CDL-D": "0.8394+/-0.0001", "CDL-E": "0.8387+/-0.0002" },
+    "postact_c128_30k_fp16_3seed": { "ID-CDL-C": "0.8461+/-0.0001", "Speed-60ms": "0.8408+/-0.0002", "DS-200ns": "0.8359+/-0.0001", "DS-300ns": "0.8266+/-0.0001", "DS-400ns": "0.8161+/-0.0002", "CDL-A": "0.8481+/-0.0001", "CDL-B": "0.8197+/-0.0002", "CDL-D": "0.8416+/-0.0001", "CDL-E": "0.8409+/-0.0001" }
   },
   "bler_target_1e4_ebno_db": {
-    "baseline-perfect-csi":       { "ebno_db": 0.5, "bler": 7.8125e-05 },
-    "postact_c128_fp16_ldpc50":   { "ebno_db": 0.5, "bler": 9.3750e-05 },
-    "postact_c128_fp16_ldpc20":   { "ebno_db": 1.0, "bler": 6.2500e-05 },
-    "postact_c64_fp16_ldpc20":    { "ebno_db": 1.0, "bler": 8.5938e-05 },
-    "postact_c64_fp32_ldpc20":    { "ebno_db": 1.0, "bler": 8.5938e-05 },
-    "postact_c128_fp16_ldpc10":   { "ebno_db": 2.5, "bler": 7.8125e-05 },
-    "postact_c64_fp16_ldpc10":    { "ebno_db": 3.0, "bler": 1.5625e-05 },
-    "postact_c64_fp16_ldpc8":     { "ebno_db": 3.0, "bler": 7.0313e-05 },
-    "baseline-ls-estimation":     { "ebno_db": 5.5, "bler": 2.3438e-05 }
-  },
-  "training_30k_runs": {
-    "postact_c64":  { "steps": 30000, "batch_size": 128, "seed": 42, "pilot_seed": 42, "elapsed": "33m 10s",    "amp_skips": 8, "final_ema_rate": 0.7800 },
-    "postact_c128": { "steps": 30000, "batch_size": 128, "seed": 42, "pilot_seed": 42, "elapsed": "1h 12m 45s", "amp_skips": 7, "final_ema_rate": 0.7827 }
+    "baseline-perfect-csi":         { "ebno_db": 0.5, "bler": 7.8125e-05 },
+    "postact_c128_fp16_ldpc50":     { "ebno_db": 0.5, "bler": 9.3750e-05 },
+    "postact_c128_fp16_ldpc20":     { "ebno_db": 1.0, "bler": 6.2500e-05 },
+    "postact_c64_fp16_ldpc20":      { "ebno_db": 1.0, "bler": 8.5938e-05 },
+    "postact_c64_fp32_ldpc20":      { "ebno_db": 1.0, "bler": 8.5938e-05 },
+    "postact_c128_fp16_ldpc10":     { "ebno_db": 2.5, "bler": 7.8125e-05 },
+    "postact_c64_fp16_ldpc10":      { "ebno_db": 3.0, "bler": 1.5625e-05 },
+    "postact_c64_fp16_ldpc8":       { "ebno_db": 3.0, "bler": 7.0313e-05 },
+    "stock_persample_30k_ldpc20":   { "ebno_db": 3.0, "bler": 5.4688e-05 },
+    "stock_pretrained_ldpc20":      { "ebno_db": 3.0, "bler": 6.2500e-05 },
+    "baseline-ls-estimation":       { "ebno_db": 5.5, "bler": 2.3438e-05 }
   }
 }
