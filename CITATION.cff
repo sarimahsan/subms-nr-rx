@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-title: "Sub-0.25 ms Neural Receiver and Compiled LDPC Decoder for 5G NR on a Tesla T4"
+title: "~0.2 ms Neural Receiver and Compiled LDPC Decoder for 5G NR on a Tesla T4"
 message: "If you use this software or benchmark results, please cite it as below."
 type: software
 authors:
